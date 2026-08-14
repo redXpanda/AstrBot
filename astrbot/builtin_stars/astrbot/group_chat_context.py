@@ -35,7 +35,7 @@ GROUP_HISTORY_HEADER = (
     "--- BEGIN CONTEXT---\n"
 )
 GROUP_HISTORY_FOOTER = "\n--- END CONTEXT ---\n</system_reminder>"
-DEFAULT_GROUP_MESSAGE_MAX_CNT = 300
+DEFAULT_GROUP_MESSAGE_MAX_CNT = 1000
 
 
 class GroupChatContext:
@@ -92,7 +92,7 @@ class GroupChatContext:
         image_caption_prompt: str,
     ) -> str:
         if not image_caption_provider_id:
-            provider = self.context.get_using_provider()
+            provider = await self.context.get_using_provider_async()
         else:
             provider = self.context.get_provider_by_id(image_caption_provider_id)
             if not provider:
