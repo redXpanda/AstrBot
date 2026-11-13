@@ -339,6 +339,7 @@ class LogQueueHandler(logging.Handler):
                         "trace_flags": 1,
                     }
                     if getattr(record, "trace_id", None)
+                    and getattr(record, "span_id", None)
                     else {}
                 ),
                 "attributes": bounded_attributes(

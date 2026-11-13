@@ -31,6 +31,20 @@ def test_queue_log_contains_structured_source_and_platform_fields() -> None:
     assert entry["category"] == "user_chat"
 
 
+def test_queue_log_accepts_plugin_trace_id_without_span_id() -> None:
+    """Keep plugin-local trace IDs from breaking the dashboard log queue."""
+    broker = LogBroker()
+    plugin_logger = logging.Logger("astrbot.plugin.custom_trace")
+    LogManager.set_queue_handler(plugin_logger, broker)
+
+    plugin_logger.info("Plugin initialized", extra={"trace_id": "plugin-local-id"})
+
+    entry = broker.log_cache[-1]
+    assert entry["body"] == "Plugin initialized"
+    assert "trace_id" not in entry
+    assert "span_id" not in entry
+
+
 @pytest.mark.asyncio
 async def test_detached_task_does_not_keep_expired_log_context() -> None:
     """Ensure a detached task cannot retain an event's expired platform."""
