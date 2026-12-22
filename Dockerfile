@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     openssh-client \
     ripgrep \
+    tini \
     && curl -fsSL https://deb.nodesource.com/setup_lts.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && apt-get clean \
@@ -39,4 +40,5 @@ RUN python -m pip install --no-cache-dir \
 
 EXPOSE 6185
 
+ENTRYPOINT ["/usr/bin/tini", "-s", "--"]
 CMD ["python", "main.py"]
