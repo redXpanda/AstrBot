@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -332,6 +333,8 @@ class LogQueueHandler(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         log_entry = self.format(record)
+        # Plugins can attach private correlation IDs unrelated to tracing.
+        trace_id = getattr(record, "trace_id", None)
         self.log_broker.publish(
             {
                 "level": record.levelname,
@@ -346,12 +349,12 @@ class LogQueueHandler(logging.Handler):
                 "body": bounded_text(record.getMessage()),
                 **(
                     {
-                        "trace_id": record.trace_id,
+                        "trace_id": trace_id,
                         "span_id": getattr(record, "span_id", None),
                         "trace_flags": 1,
                     }
-                    if getattr(record, "trace_id", None)
-                    and getattr(record, "span_id", None)
+                    if isinstance(trace_id, str)
+                    and re.fullmatch(r"[0-9a-f]{32}", trace_id)
                     else {}
                 ),
                 "attributes": bounded_attributes(
