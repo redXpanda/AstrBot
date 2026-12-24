@@ -1,6 +1,7 @@
 import asyncio
 import base64
 from io import BufferedReader, BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock
 
@@ -20,6 +21,7 @@ from astrbot.api.message_components import (
     Video,
 )
 from astrbot.api.platform import Group, MessageType
+from astrbot.core import astrbot_config
 from astrbot.core.message.message_event_result import MessageChain
 from astrbot.core.platform.button_interaction import (
     decode_button_callback,
@@ -39,6 +41,7 @@ from astrbot.core.platform.sources.discord.discord_platform_adapter import (
 from astrbot.core.platform.sources.discord.discord_platform_event import (
     DiscordPlatformEvent,
 )
+from astrbot.core.utils import media_utils
 
 _PNG_BYTES = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII="
@@ -142,7 +145,7 @@ async def test_discord_unavailable_reply_preserves_current_message(case):
         "http_error": discord.Forbidden(
             SimpleNamespace(status=403, reason="Forbidden"), "Cannot read message"
         ),
-        "timeout": asyncio.TimeoutError("Lookup timed out"),
+        "timeout": TimeoutError("Lookup timed out"),
         "disconnect": aiohttp.ServerDisconnectedError("Connection lost"),
         "cancelled": asyncio.CancelledError(),
     }
@@ -564,6 +567,40 @@ async def test_discord_audio_attachment_resolves_to_wav_record(monkeypatch):
     assert abm.message[0].file == _WAV_PATH
     assert abm.message[0].url == _WAV_PATH
     assert abm.message[0].path == _WAV_PATH
+
+
+@pytest.mark.asyncio
+async def test_discord_uploads_configured_t2i_images_and_embeds_other_urls(monkeypatch):
+    """Keep internal render URLs out of embeds while preserving public images."""
+    endpoint = "http://renderer:8999/custom"
+    render_url = f"{endpoint}/text2img/data/card.png"
+    public_url = "https://cdn.example/text2img/data/card.png"
+    other_url = f"{endpoint}/text2img-other/photo.png"
+    monkeypatch.setitem(astrbot_config, "t2i_endpoint", endpoint + "/")
+
+    async def download(url: str, target_path: str) -> None:
+        assert url == render_url
+        Path(target_path).write_bytes(_PNG_BYTES)
+
+    monkeypatch.setattr(media_utils, "download_file", download)
+    event = DiscordPlatformEvent.__new__(DiscordPlatformEvent)
+    message = MessageChain(
+        chain=[
+            Reply(id="123"),
+            Plain("caption"),
+            Image.fromURL(render_url),
+            Image.fromURL(public_url),
+            Image.fromURL(other_url),
+        ]
+    )
+    content, files, _, embeds, reply = await event._parse_to_discord(message)
+
+    assert content == "caption"
+    assert reply == "123"
+    assert len(files) == 1
+    assert files[0].filename == "image.png"
+    assert files[0].fp.read() == _PNG_BYTES
+    assert [embed.image.url for embed in embeds] == [public_url, other_url]
 
 
 @pytest.mark.asyncio

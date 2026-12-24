@@ -97,7 +97,7 @@ class NetworkRenderStrategy(RenderStrategy):
         if not base_url:
             self.BASE_RENDER_URL = ASTRBOT_T2I_DEFAULT_ENDPOINT
         else:
-            self.BASE_RENDER_URL = self._clean_url(base_url)
+            self.BASE_RENDER_URL = self.normalize_endpoint(base_url)
 
         self.endpoints = [self.BASE_RENDER_URL]
         self.template_manager = TemplateManager()
@@ -134,7 +134,9 @@ class NetworkRenderStrategy(RenderStrategy):
         except Exception as e:
             logger.error(f"Failed to get official endpoints: {e}")
 
-    def _clean_url(self, url: str):
+    @staticmethod
+    def normalize_endpoint(url: str) -> str:
+        """Return the text2img base URL shared by render requests and image links."""
         url = url.removesuffix("/")
         if not url.endswith("text2img"):
             url += "/text2img"
@@ -175,7 +177,7 @@ class NetworkRenderStrategy(RenderStrategy):
         }
 
         if endpoint:
-            endpoints = [self._clean_url(endpoint)]
+            endpoints = [self.normalize_endpoint(endpoint)]
         else:
             endpoints = (
                 self.endpoints.copy() if self.endpoints else [self.BASE_RENDER_URL]

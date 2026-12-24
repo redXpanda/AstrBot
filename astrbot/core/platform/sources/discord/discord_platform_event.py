@@ -28,11 +28,14 @@ from astrbot.api.platform import (
     MessageType,
     PlatformMetadata,
 )
+from astrbot.core import astrbot_config
+from astrbot.core.config.runtime import current_message_config
 from astrbot.core.utils.media_utils import (
     MEDIA_MIME_EXTENSIONS,
     MediaResolver,
     describe_media_ref,
 )
+from astrbot.core.utils.t2i.network_strategy import NetworkRenderStrategy
 
 from .client import DiscordBotClient
 from .components import DiscordEmbed, DiscordView, action_rows_to_discord_view
@@ -318,7 +321,18 @@ class DiscordPlatformEvent(AstrMessageEvent):
                         logger.warning(f"[Discord] Image 组件没有 file 属性: {i}")
                         continue
 
-                    if file_content.startswith("http"):
+                    # Discord cannot fetch images from a private render service.
+                    scope = current_message_config.get()
+                    endpoints = [astrbot_config.get("t2i_endpoint")]
+                    if scope is not None and scope.active:
+                        endpoints.append(scope.config.get("t2i_endpoint"))
+                    if file_content.startswith("http") and not any(
+                        file_content.startswith(
+                            NetworkRenderStrategy.normalize_endpoint(url) + "/"
+                        )
+                        for url in endpoints
+                        if url
+                    ):
                         logger.debug(
                             "[Discord] 处理 URL 图片: %s",
                             describe_media_ref(file_content),
